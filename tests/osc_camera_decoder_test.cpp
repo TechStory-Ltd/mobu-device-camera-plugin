@@ -131,7 +131,7 @@ static OSCCamera::EMessageType DecodeExact(const Bytes& src, size_t length, OSCC
 
 static void TestWorkedExample()
 {
-	// the worked example of the protocol (section 6): camera 1, captured at 5123456789012 ns - 84 bytes
+	// the worked example of the protocol: camera 1, captured at 5123456789012 ns - 84 bytes
 	const Bytes packet = {
 		0x2f, 0x6c, 0x69, 0x76, 0x65, 0x74, 0x72, 0x61, 0x63, 0x6b, 0x65, 0x72, 0x2f, 0x70, 0x6f, 0x73,
 		0x65, 0x00, 0x00, 0x00, 0x2c, 0x69, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x69, 0x69, 0x69, 0x68,
@@ -208,7 +208,7 @@ static void TestLink()
 {
 	OSCCamera::DecodedMessage m;
 
-	// the worked example of the protocol (section 10.7): linked, 2 markers, newest seq 7 - 40 bytes
+	// the worked example of the protocol: linked, 2 markers, newest seq 7 - 40 bytes
 	const Bytes packet = {
 		0x2f, 0x6c, 0x69, 0x76, 0x65, 0x74, 0x72, 0x61, 0x63, 0x6b, 0x65, 0x72, 0x2f, 0x6c, 0x69, 0x6e,
 		0x6b, 0x00, 0x00, 0x00, 0x2c, 0x69, 0x69, 0x69, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02,
@@ -226,7 +226,7 @@ static void TestUnits()
 {
 	OSCCamera::DecodedMessage m;
 
-	// the worked example of the protocol (section 2.9): metres, the phone's Space scale 10 - 32 bytes
+	// the worked example of the protocol: metres, the phone's Space scale 10 - 32 bytes
 	const Bytes packet = {
 		0x2f, 0x6c, 0x69, 0x76, 0x65, 0x74, 0x72, 0x61, 0x63, 0x6b, 0x65, 0x72, 0x2f, 0x75, 0x6e, 0x69,
 		0x74, 0x73, 0x00, 0x00, 0x2c, 0x73, 0x66, 0x00, 0x6d, 0x00, 0x00, 0x00, 0x41, 0x20, 0x00, 0x00 };
@@ -261,7 +261,7 @@ static void TestLinkRoles()
 {
 	OSCCamera::DecodedMessage m;
 
-	// the worked example of the protocol (section 10.7): rev 3, Focus Actor, no Aim, Ref Cart with heading, look-at 75 %,
+	// the worked example of the protocol: rev 3, Focus Actor, no Aim, Ref Cart with heading, look-at 75 %,
 	// the operator picked the Ref on the phone - 72 bytes
 	const Bytes packet = {
 		0x2f, 0x6c, 0x69, 0x76, 0x65, 0x74, 0x72, 0x61, 0x63, 0x6b, 0x65, 0x72, 0x2f, 0x6c, 0x69, 0x6e,
@@ -479,7 +479,7 @@ static void TestGarbage()
 	CHECK(true);
 }
 
-// --- /livetracker/pose/ref (OSC_PROTOCOL.md section 2.8)
+// --- /livetracker/pose/ref
 
 static Bytes FromHex(const char* hex)
 {
@@ -583,7 +583,11 @@ static void TestPoseRefRejected()
 	f.mode = 2;				CHECK(Rejected(MakePoseRef(f)));
 	f.mode = -1;			CHECK(Rejected(MakePoseRef(f)));
 	f = RefPoseFields();
-	f.follow = 2;			CHECK(Rejected(MakePoseRef(f)));
+	f.follow = 4;			CHECK(Rejected(MakePoseRef(f)));
+	f = RefPoseFields();
+	f.follow = -1;			CHECK(Rejected(MakePoseRef(f)));
+	f = RefPoseFields();
+	f.follow = 3;			CHECK(!Rejected(MakePoseRef(f)));
 	f = RefPoseFields();
 	f.local[2] = std::numeric_limits<float>::quiet_NaN();		CHECK(Rejected(MakePoseRef(f)));
 	f = RefPoseFields();

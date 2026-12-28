@@ -105,6 +105,7 @@ private:
 		FBEditProperty		mEditLastCommand;
 		FBEditProperty		mEditPhoneAddress;
 		FBEditProperty		mEditJitter;
+		FBEditProperty		mEditLatency;
 		FBEditProperty		mEditDelayInUse;
 		FBEditProperty		mEditLostPackets;
 		FBEditProperty		mEditSensorSize;

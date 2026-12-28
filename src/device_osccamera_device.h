@@ -78,19 +78,20 @@ public:
 	FBPropertyListObject		Markers;		//!< the models sent as markers
 	FBPropertyString			MarkerSettings;	//!< what the table of the device says about the markers (shape, color, size, role...), saved with the scene
 
-	// the roles of the markers on the phone (Focus, Aim, Ref are set per marker in the table, in any combination), OSC_PROTOCOL.md section 10.10
+	// the roles of the markers on the phone (Focus, Aim, Ref are set per marker in the table, in any combination)
 	FBPropertyBool				RefFollowHeading;	//!< the Ref marker passes on its heading too (a camera on a vehicle), off - only its position (an offset)
 	FBPropertyBool				SetLookAt;		//!< the device sets the look-at strength, off - the operator chooses it on the phone
 	FBPropertyInt				LookAt;			//!< %, how far the phone turns the camera toward the Aim marker
 	FBPropertyBool				MirrorPhone;	//!< a role the operator picks on the phone is taken into the device too, so both ends agree
 	FBPropertyString			PhoneRoles;		//!< what the phone says about the roles, read only
 
-	// the camera relative to its Ref marker, OSC_PROTOCOL.md section 2.8
+	// the camera relative to its Ref marker
 	FBPropertyBool				ReferenceLocal;	//!< the live camera is the pose relative to the Ref marker, placed by the Ref as it is in the scene now; off - the world pose of the stream
 	FBPropertyString			CameraSource;	//!< which pose the live camera follows and why, read only
 
 	// statistics, read only
 	FBPropertyDouble			Jitter;			//!< ms, the spread of the network delay seen over the last seconds (largest - smallest)
+	FBPropertyString			Latency;		//!< from the sensor sample on the phone to its arrival here, measured with the clock sync of the app
 	FBPropertyDouble			DelayInUse;		//!< ms, the delay the live camera is drawn with now
 	FBPropertyInt				LostPackets;	//!< frames missing in the stream, counted from the app diagnostics sequence (turn Stream diagnostics on in the app)
 	FBPropertyVector2d			SensorSize;		//!< mm, the sensor of the app as sent by the stream
@@ -298,6 +299,7 @@ private:
 	OSCCamera::Marker::RolesReport	mRolesReport;			//!< the phone's latest, for the status
 	std::string					mShownPhoneRoles;
 	std::string					mShownPhoneAddress;
+	std::string					mShownLatency;
 	std::string					mShownStreamUnits;
 	std::atomic<double>			mStreamUnitCm{ OSCCamera::kDefaultStreamUnitCm };	//!< centimetres in one unit of the stream's positions, set on the main thread, read when converting
 };

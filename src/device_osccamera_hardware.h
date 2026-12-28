@@ -18,10 +18,11 @@
 
 #include "osc_camera_decoder.h"
 #include "osc_camera_timeline.h"
+#include "osc_clock_sync.h"
 
 //! Receives the OSC camera stream over UDP (FBTCPIP, no platform sockets).
 //! The stream is read on the device IO thread - FetchData is called from DeviceIONotify, there is no receive thread.
-//! The only thing done from another thread is SendToPhone (the marker link) and the snapshots of GetStatus / PopCommand.
+//! The answers to the clock-sync pings are sent from there too. The only thing done from another thread is SendToPhone (the marker link) and the snapshots of GetStatus / PopCommand.
 class CDevice_OSCCamera_Hardware
 {
 public:
@@ -88,6 +89,11 @@ public:
 
 		double					delayMs{ 0.0 };				//!< the delay the live camera is drawn with (the last render)
 		OSCCamera::Playback::Shares	frames;					//!< how the frames of the last seconds were drawn
+
+		bool					clockSynced{ false };		//!< the phone whose camera is used has synced its clock with ours
+		double					clockUncertaintyMs{ 0.0 };	//!< how far off the synced clock can be (half the best round trip)
+		bool					hasLatency{ false };		//!< poses arrive and their latency is known
+		double					latencyMs{ 0.0 };			//!< from the sensor sample on the phone to the read here, the median of the last 2 s
 	};
 
 public:
@@ -154,6 +160,7 @@ private:
 	static constexpr int kMaxPacketsPerFetch = 256;		//!< keeps a flood from holding the IO thread, the rest is read next time
 	static constexpr size_t kMaxQueuedCommands = 32;	//!< the main thread is not draining (busy UI): the newest are dropped
 	static constexpr size_t kMaxLenses = 16;			//!< lens messages kept, one per camera id
+	static constexpr size_t kMaxClockSyncs = 16;		//!< clocks kept, one per phone address
 	static constexpr int64_t kCameraSilence = 1000000000LL;		//!< ns, a camera that sends no pose for this long can be replaced by another
 	static constexpr int64_t kStatusMemory = 5000000000LL;		//!< ns, a link or outdated layout message is forgotten after this
 
@@ -185,6 +192,20 @@ private:
 	int64_t		mLinkTime{ 0 };
 	int64_t		mLinkRolesTime{ 0 };
 	int64_t		mOutdatedTime{ 0 };
+
+	// the clock sync (IO thread)
+	struct PhoneClock
+	{
+		OSCCamera::ClockSync	sync;
+		int64_t					lastAck{ 0 };
+	};
+	std::map<kULong, PhoneClock>	mClocks;		//!< by the address of the phone
+	kULong		mCameraAddress{ 0 };				//!< the phone of the last pose of the active camera
+
+	OSCCamera::ClockSync*	FindClock(kULong pAddress);
+	void		ForgetLatencies();					//!< another camera is used from now on, the clocks are kept
+	void		AnswerPing(const OSCCamera::TimePingMessage& pPing, int64_t pArrival, kULong pAddress, unsigned short pPort);
+	void		AddAck(const OSCCamera::TimeAckMessage& pAck, int64_t pArrival, kULong pAddress);
 
 	std::vector<ReceivedPose>	mReceived;			//!< the new samples of the last FetchData
 

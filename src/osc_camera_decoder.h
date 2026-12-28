@@ -25,15 +25,19 @@ namespace OSCCamera
 	constexpr const char* kAddressLink = "/livetracker/link";
 	constexpr const char* kAddressLinkRoles = "/livetracker/link/roles";
 	constexpr const char* kAddressUnits = "/livetracker/units";
+	constexpr const char* kAddressTimePing = "/livetracker/time/ping";
+	constexpr const char* kAddressTimeAck = "/livetracker/time/ack";
 
 	constexpr const char* kTagsPose = ",iffffffiiih";
-	constexpr const char* kTagsPoseRef = ",iiiihiiisffffffffffffiii";	//!< OSC_PROTOCOL.md section 2.8
+	constexpr const char* kTagsPoseRef = ",iiiihiiisffffffffffffiii";	//!< the camera message
 	constexpr const char* kTagsLens = ",iiiiffffffff";
 	constexpr const char* kTagsDiag = ",ih";
 	constexpr const char* kTagsCmd = ",iis";
 	constexpr const char* kTagsLink = ",iii";
 	constexpr const char* kTagsLinkRoles = ",isssiii";
 	constexpr const char* kTagsUnits = ",sf";
+	constexpr const char* kTagsTimePing = ",iih";
+	constexpr const char* kTagsTimeAck = ",iihhhh";
 
 	// the layouts of the app before 2026-10-08, they are not decoded - only recognized, to tell the user to update the app
 	constexpr const char* kTagsPoseOutdated = ",iffffffiii";
@@ -45,6 +49,7 @@ namespace OSCCamera
 	constexpr size_t kMaxReferenceKeyLength = 96;	//!< bytes of the Ref key of a pose: 32 UTF-16 code units, up to three bytes each in UTF-8
 	constexpr size_t kMaxReferenceKeyUnits = 32;	//!< UTF-16 code units of a marker key
 	constexpr int32_t kPoseRefVersion = 1;
+	constexpr int32_t kTimeMessageVersion = 1;	//!< of the clock sync messages
 
 	//! the mode of a /livetracker/pose/ref: which of its two poses is the camera
 	enum EReferenceMode : int32_t
@@ -53,10 +58,13 @@ namespace OSCCamera
 		kModeRefLocal = 1	//!< the local pose, relative to the Ref marker named by the key
 	};
 
+	//! what of the Ref the camera takes, as bits
 	enum EReferenceFollow : int32_t
 	{
 		kFollowPosition = 0,	//!< the Ref passes on its position
-		kFollowHeading = 1		//!< and its heading (counter-clockwise yaw about the vertical)
+		kFollowHeading = 1,		//!< and its heading (counter-clockwise yaw about the vertical)
+		kFollowOwnHeight = 2,	//!< but not its height: the local height counts from the zero of the stream, the phone has smoothed it or holds it level
+		kFollowAll = kFollowHeading | kFollowOwnHeight
 	};
 
 	enum class EMessageType : uint8_t
@@ -69,6 +77,8 @@ namespace OSCCamera
 		Link,
 		LinkRoles,
 		Units,
+		TimePing,
+		TimeAck,
 		OutdatedLayout	//!< a pose or lens message of an older app version: known address, but a layout this decoder does not read
 	};
 
@@ -177,6 +187,23 @@ namespace OSCCamera
 		float spaceScale{ 1.0f };	//!< how many times as far the camera travels as the phone: already in the positions, for display
 	};
 
+	//! /livetracker/time/ping - about once a second from the clock-sync socket of the phone, to be answered with a pong to where it came from
+	struct TimePingMessage
+	{
+		int32_t seq{ 0 };
+		int64_t t1{ 0 };		//!< when it left, on the clock of captureNanos
+	};
+
+	//! /livetracker/time/ack - the answer of the phone to a pong: the four times of one exchange
+	struct TimeAckMessage
+	{
+		int32_t seq{ 0 };
+		int64_t t1{ 0 };		//!< the ping left, on the clock of the phone
+		int64_t t2{ 0 };		//!< the ping arrived here, on our clock
+		int64_t t3{ 0 };		//!< the pong left here, on our clock
+		int64_t t4{ 0 };		//!< the pong arrived, on the clock of the phone
+	};
+
 	//! the unit of the stream's positions before the stream names one: /livetracker/pose/ref version 1 is defined as metres
 	constexpr double kDefaultStreamUnitCm = 100.0;
 
@@ -221,6 +248,8 @@ namespace OSCCamera
 		LinkMessage link;
 		LinkRolesMessage linkRoles;
 		UnitsMessage units;
+		TimePingMessage timePing;
+		TimeAckMessage timeAck;
 	};
 
 	/// \return the built-in command of a command string (exact, lower case), Unknown for anything else
@@ -506,7 +535,7 @@ namespace OSCCamera
 			const int32_t follow = ReadI32(args + 32);
 			float f[12];
 			if (version != kPoseRefVersion || (mode != kModeWorld && mode != kModeRefLocal)
-				|| (follow != kFollowPosition && follow != kFollowHeading) || !ReadFloats(buffer + tailOffset, f, 12))
+				|| follow < kFollowPosition || follow > kFollowAll || !ReadFloats(buffer + tailOffset, f, 12))
 			{
 				return EMessageType::Unknown;
 			}
@@ -682,6 +711,33 @@ namespace OSCCamera
 			out.units.spaceScale = ReadF32(buffer + argOffset);
 
 			out.type = EMessageType::Units;
+		}
+		else if (std::strcmp(address, kAddressTimePing) == 0)
+		{
+			if (std::strcmp(tags, kTagsTimePing) != 0 || argsSize < 16 || ReadI32(args) != kTimeMessageVersion)
+			{
+				return EMessageType::Unknown;
+			}
+
+			out.timePing.seq = ReadI32(args + 4);
+			out.timePing.t1 = ReadI64(args + 8);
+
+			out.type = EMessageType::TimePing;
+		}
+		else if (std::strcmp(address, kAddressTimeAck) == 0)
+		{
+			if (std::strcmp(tags, kTagsTimeAck) != 0 || argsSize < 40 || ReadI32(args) != kTimeMessageVersion)
+			{
+				return EMessageType::Unknown;
+			}
+
+			out.timeAck.seq = ReadI32(args + 4);
+			out.timeAck.t1 = ReadI64(args + 8);
+			out.timeAck.t2 = ReadI64(args + 16);
+			out.timeAck.t3 = ReadI64(args + 24);
+			out.timeAck.t4 = ReadI64(args + 32);
+
+			out.type = EMessageType::TimeAck;
 		}
 
 		return out.type;

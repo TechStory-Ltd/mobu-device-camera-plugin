@@ -4,7 +4,7 @@
 *	Copyright (c) 2026 TechStory Ltd
 *	MIT License, see the LICENSE file in the repository root
 *
-* The marker link (OSC_PROTOCOL.md section 10): the scene objects of MotionBuilder sent to the phone as markers it can aim at and
+* The marker link: the scene objects of MotionBuilder sent to the phone as markers it can aim at and
 * hold focus on. Header-only, no SDK dependency, so it can be unit tested standalone.
 *
 *  - the encoders of the five messages (/livetracker/marker/def, .../list, /livetracker/markers, .../roles, .../bye);
@@ -12,7 +12,7 @@
 *    twice a second, a sequence number, the roles with the definitions and on a change, the goodbye);
 *  - the settings of a marker as the operator edits them in the device table, and their text form that is saved in the scene;
 *  - the placement: a model of the MotionBuilder scene to the position and heading in the stream frame the phone works in;
-*  - RoleSync: the Focus, Aim and Ref roles between the device and the phone (section 10.10), the same rules as the Blender
+*  - RoleSync: the Focus, Aim and Ref roles between the device and the phone, the same rules as the Blender
 *    add-on's rolesync.py: a marker holds any combination of the roles, the phone follows the device, the operator overrides one role
 *    on the phone until the device changes it, and with "Mirror the phone" on the device takes the operator's choices in (MirrorRoles).
 */
@@ -37,6 +37,8 @@ namespace OSCCamera
 		constexpr const char* kAddressMarkers = "/livetracker/markers";
 		constexpr const char* kAddressBye = "/livetracker/marker/bye";
 		constexpr const char* kAddressRoles = "/livetracker/marker/roles";
+		constexpr const char* kAddressCaps = "/livetracker/marker/caps";
+		constexpr int32_t kCapOwnHeight = 1;	//!< this receiver can place a camera whose height is the phone's own (the app's Ref height Smooth and Ground)
 
 		constexpr int kMaxMarkers = 16;
 		constexpr size_t kMaxKeyLength = 32;
@@ -51,7 +53,7 @@ namespace OSCCamera
 
 		//! what the phone does with a marker, as bits: Focus (the focus follows its distance), Aim (the soft look-at turns the camera toward
 		//! it), Ref (the marker is the camera's parent: an offset, or a vehicle the camera rides on). A marker holds any combination of them
-		//! (OSC_PROTOCOL.md 2026-11-01), one marker per role. The bit of a role is 1 << its ERoleSlot.
+		//! (since 2026-11-01), one marker per role. The bit of a role is 1 << its ERoleSlot.
 		enum ERole { kRoleNone = 0, kRoleFocus = 1 << 0, kRoleAim = 1 << 1, kRoleRef = 1 << 2, kRoleAll = kRoleFocus | kRoleAim | kRoleRef };
 		//! the one role of a marker saved before the combinations, still written for the plugins of before
 		enum ELegacyRole { kLegacyRoleNone = 0, kLegacyRoleFocus = 1, kLegacyRoleAim = 2, kLegacyRoleRef = 3, kLegacyRoleCount = 4 };
@@ -210,6 +212,18 @@ namespace OSCCamera
 			}
 			PutI32(lOut, (pRefFollow == kRefFollowHeading) ? kRefFollowHeading : kRefFollowPosition);
 			PutI32(lOut, std::min(std::max(pLookAt, kLookAtPhone), 100));
+			return lOut;
+		}
+
+		/// /livetracker/marker/caps ,i: what this receiver can do, as bits. To a sender that does not say so the phone sends the finished
+		/// world pose instead.
+		inline Datagram EncodeCaps(const int32_t pBits = kCapOwnHeight)
+		{
+			using namespace detail;
+			Datagram lOut;
+			PutString(lOut, kAddressCaps);
+			PutString(lOut, ",i");
+			PutI32(lOut, pBits);
 			return lOut;
 		}
 
@@ -648,6 +662,7 @@ namespace OSCCamera
 						lKeys.push_back(lMarker.key);
 					}
 					pOut.push_back(EncodeList(lKeys));
+					pOut.push_back(EncodeCaps());
 					mSentDefinitions = lMarkers;
 					mDefinitionsAt = pNow;
 				}
@@ -716,7 +731,7 @@ namespace OSCCamera
 			Datagram				mSentRoles;
 		};
 
-		// --- the roles (section 10.10)
+		// --- the roles
 
 		//! the slots of the roles, in the order of the bits of the phone's "overridden"
 		enum ERoleSlot { kSlotFocus = 0, kSlotAim, kSlotRef, kSlotFollow, kSlotLookAt, kSlotCount };
