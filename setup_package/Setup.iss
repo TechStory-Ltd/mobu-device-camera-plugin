@@ -10,11 +10,11 @@
 #ifexist "version.iss"
 #include "version.iss"
 #else
-#define MyAppVersion "1.1.0"
-#define MyAppVersionInfo "1.1.0.0"
+#define MyAppVersion "1.2.0"
+#define MyAppVersionInfo "1.2.0.0"
 #endif
 #define MyAppPublisher "TechStory Ltd"
-#define MyAppExeName "Setup_TechStoryOSCCamera_MoBu_1_1"
+#define MyAppExeName "Setup_TechStoryOSCCamera_MoBu_1_2"
 #define MyPluginDll "device_oscCamera.dll"
 
 [Languages]

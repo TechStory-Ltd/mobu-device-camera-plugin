@@ -23,7 +23,7 @@ include(cmake/MotionBuilderSDK.cmake)
 # counts on the same number). The counter is kept in build_number.txt next to this file (not in git) and the header with both is
 # written to the build folder; the About box of the device shows them.
 set(PLUGIN_VERSION_MAJOR 1 CACHE STRING "Plugin major version")
-set(PLUGIN_VERSION_MINOR 0 CACHE STRING "Plugin minor version")
+set(PLUGIN_VERSION_MINOR 2 CACHE STRING "Plugin minor version")
 set(BUILD_NUMBER_FILE "${CMAKE_CURRENT_SOURCE_DIR}/build_number.txt")
 set(VERSION_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/osc_camera_version.h")
 # the same version for the installer: setup_package/Setup.iss includes this file (not in git)
