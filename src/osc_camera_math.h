@@ -450,15 +450,16 @@ namespace OSCCamera
 		return out;
 	}
 
-	//! The Ref marker as the phone sees it, in the stream frame (OSC_PROTOCOL.md section 10.3): the same numbers as the marker is sent with.
+	//! The Ref marker as the phone sees it, in the stream frame: the same numbers as the marker is sent with.
 	struct ReferenceFrame
 	{
 		double position[3]{ 0.0, 0.0, 0.0 };	//!< wire units, the anchor of the marker (the middle of its base, a point itself)
 		double yaw{ 0.0 };						//!< degrees, counter-clockwise from the stream +X, about the vertical
 	};
 
-	/// The camera of a sample relative to its Ref in the world: C_world = R_scene * C_local (section 2.8). The Ref passes on its anchor
-	/// translation, and only with Follow heading its yaw about the vertical - never its scale or a tilt.
+	/// The camera of a sample relative to its Ref in the world: C_world = R_scene * C_local. The Ref passes on its anchor
+	/// translation (without its height when the camera's is the phone's own), and only with Follow heading its yaw about the vertical -
+	/// never its scale or a tilt.
 	/// A sample that is not local is returned as it is. The result is a world pose (local is false).
 	inline BlendedPose ComposeReference(const BlendedPose& pose, const ReferenceFrame& reference)
 	{
@@ -470,7 +471,8 @@ namespace OSCCamera
 		BlendedPose out = pose;
 		out.local = false;
 
-		const bool heading = (pose.follow == kFollowHeading);
+		const bool heading = (pose.follow & kFollowHeading) != 0;
+		const bool ownHeight = (pose.follow & kFollowOwnHeight) != 0;
 		const double yaw = heading ? DegToRad(reference.yaw) : 0.0;
 		const double c = std::cos(yaw);
 		const double s = std::sin(yaw);
@@ -478,7 +480,7 @@ namespace OSCCamera
 		// counter-clockwise about the wire +Z (up)
 		out.wire[0] = reference.position[0] + pose.localWire[0] * c - pose.localWire[1] * s;
 		out.wire[1] = reference.position[1] + pose.localWire[0] * s + pose.localWire[1] * c;
-		out.wire[2] = reference.position[2] + pose.localWire[2];
+		out.wire[2] = (ownHeight ? 0.0 : reference.position[2]) + pose.localWire[2];
 
 		// the same turn in the camera frame of the world: wire +Z is the up (Y) of MotionBuilder, a cyclic permutation keeps the turn's sign
 		const Quat turn{ std::cos(0.5 * yaw), 0.0, std::sin(0.5 * yaw), 0.0 };

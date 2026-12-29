@@ -19,6 +19,8 @@ never read past its end.
 | `/livetracker/pose` | `,iffffffiiih` | the former camera message, still read as a world pose: camera id, pan, tilt, roll (degrees), x, y, z (metres), zoom, focus, iris, capture time (ns, on the phone's clock) |
 | `/livetracker/lens` | `,iiiiffffffff` | camera id, zoom / focus / iris calibrated flags, min and max of zoom (mm), focus (m), iris (f-number), sensor width and height (mm) |
 | `/livetracker/diag` | `,ih` | sequence number, send time (unix ms) - used to count lost packets |
+| `/livetracker/time/ping` | `,iih` | the clock sync of the app, about once a second: version, number, send time (ns, on the phone's clock). The device answers with `/livetracker/time/pong` (`,iihhhi`: the same, when the ping arrived, when the answer left, the latency in microseconds, -1 for none) |
+| `/livetracker/time/ack` | `,iihhhh` | the app's answer to that: the four times of the exchange, from which the device works out the latency, see [Latency](#latency) |
 | `/livetracker/cmd` | `,iis` | camera id, button press counter, command text - the app's OSC buttons, see [Remote control](#remote-control) |
 | `/livetracker/link` | `,iii` | what the phone says about the marker link, see [Markers](#markers) |
 | `/livetracker/link/roles` | `,isssiii` | the marker roles in force on the phone's Live scene, see [Marker roles](#marker-roles) |
@@ -61,6 +63,14 @@ The live camera is drawn from that timeline in one of three ways (`Playback Mode
 
 `Delay In Use (ms)` shows the delay of the live camera and `Jitter (ms)` the spread of the network delay the device sees. On a replay of a recorded Wi-Fi stream (60 Hz, 14-19 ms of jitter) Balanced showed 99 % of the frames by interpolation with
 25 ms of added delay, where delay 0 was off by up to 4 degrees in a fast turn.
+
+### Latency
+
+`Latency` shows how long a pose takes from the sensor on the phone to the device, for example `42 ms (+/- 3)`; the number in brackets is
+how far off it can be. The app shows the same number on its status line. It is the median of the last two seconds and includes the wait
+until the device reads the network (up to one period of the **Sampling Rate**), but not `Delay In Use (ms)`, the delay the live camera is
+drawn with on top. The app and the device compare their clocks for it once a second, there is nothing to set up. It stays empty when no
+poses arrive or the app is too old for it. It is a readout only: the playback of the camera does not depend on it.
 
 ### Sensor size
 
@@ -156,7 +166,7 @@ the inverse of the way the device places the camera, so a marker lands on the ph
 The list of models (the `Markers` property) and the table (kept in the `Marker Settings` property) are saved in the scene
 with the device and come back when it is loaded. The models are found again by name if the list is reordered.
 
-What is sent, in short (the wire is section 10 of the `OSC_PROTOCOL.md` of Camera Motion Studio; the plugin implements it in `src/osc_marker_link.h`):
+What is sent, in short (the messages are in `src/osc_marker_link.h`):
 * The key of a marker is the **model name** (at most 32 bytes, a number is added when two are the same), not the label, so the phone keeps
   a marker's Focus, Aim or Ref role while you rename its label in the table.
 * The sizes go in metres, the positions in the unit of the pose stream (metres: the device divides by the same factor it multiplies the camera by), the heading is the
@@ -182,7 +192,7 @@ Notes
 
 ### Marker roles
 
-The device can say which marker is which on the phone, the same way as the Blender add-on (section 10.10 of `OSC_PROTOCOL.md`):
+The device can say which marker is which on the phone, the same way as the Blender add-on:
 
 | Role | On the phone |
 |---|---|
@@ -228,6 +238,8 @@ no round trip through the phone, instead of showing it where the Ref was a momen
   from the model at the time of each frame.
 * The Ref passes on its position (the middle of its base, a point itself), and with **Ref follows heading** its heading about the vertical
   too. Its scale and tilt are never passed on.
+* With **Ref height** in the app on *Smooth* or *Ground* the phone works out the height itself (steps, stairs and small bounces of the Ref
+  softened, or its ups and downs left out), and the device takes only the place on the floor, and the heading, from the Ref.
 * The device falls back to the **world pose of the stream** when the phone sends the world pose (it has no Ref, or is easing or
   holding), when the Ref is not a marker of the table, or with `Reference-Local Camera` off. `Camera Source` (and the line under the
   options of the **Markers** tab) says which, so a camera that stands still because its Ref is missing is easy to see.
@@ -269,6 +281,7 @@ The properties are in the **Properties** tab of the Resources panel while the de
 | `Phone Roles` | what the phone says about the roles, read only |
 | `Log Packets` | trace the received messages into the MotionBuilder log |
 | `Jitter (ms)` | spread of the network delay seen over the last seconds (largest - smallest), read only |
+| `Latency` | the time from the sensor on the phone to the device, see [Latency](#latency), read only |
 | `Delay In Use (ms)` | the delay the live camera is drawn with now, read only |
 | `Lost Packets` | frames missing in the stream, counted from the diagnostics sequence (turn *Stream diagnostics* on in the app), read only |
 | `Sensor Size (mm)` | the sensor of the app, read only |
@@ -314,20 +327,21 @@ cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DMOBU_VERSION=2024 -DCOPY
 
 ## Tests
 
-The OSC decoder, the camera math, the timeline and the marker link (`src/osc_camera_decoder.h`, `osc_camera_math.h`,
-`osc_camera_timeline.h`, `osc_marker_link.h`) are header-only and do not depend on the SDK, so they are tested standalone.
+The OSC decoder, the camera math, the timeline, the clock sync and the marker link (`src/osc_camera_decoder.h`, `osc_camera_math.h`,
+`osc_camera_timeline.h`, `osc_clock_sync.h`, `osc_marker_link.h`) are header-only and do not depend on the SDK, so they are tested standalone.
 The tests are not part of the default build:
 
 ```bat
-cmake --build build --config RelWithDebInfo --target device_oscCamera_decoder_test device_oscCamera_math_test device_oscCamera_timeline_test device_oscCamera_marker_test device_oscCamera_reference_test
+cmake --build build --config RelWithDebInfo --target device_oscCamera_decoder_test device_oscCamera_math_test device_oscCamera_timeline_test device_oscCamera_marker_test device_oscCamera_reference_test device_oscCamera_clock_test
 build\RelWithDebInfo\device_oscCamera_decoder_test.exe
 build\RelWithDebInfo\device_oscCamera_math_test.exe
 build\RelWithDebInfo\device_oscCamera_timeline_test.exe
 build\RelWithDebInfo\device_oscCamera_marker_test.exe
 build\RelWithDebInfo\device_oscCamera_reference_test.exe
+build\RelWithDebInfo\device_oscCamera_clock_test.exe
 ```
 
-The marker link tests check the golden bytes of `OSC_PROTOCOL.md` section 10.7, the same ones the app and the Blender add-on check.
+The marker link tests check the messages byte for byte against the same examples as the app and the Blender add-on.
 The decoder and reference tests use the wire bytes and the composition numbers of the app's shared fixtures
 (`transform_fixtures.json`, `wire_ref_pose` and `compose`).
 
@@ -342,6 +356,7 @@ The decoder and reference tests use the wire bytes and the composition numbers o
 | `src/osc_camera_decoder.h` | strict OSC decoder |
 | `src/osc_camera_math.h` | conversion to the MotionBuilder frame and units, lens and focus angle, blending of two samples |
 | `src/osc_camera_timeline.h` | the poses on the timeline of the phone: ordering, repeats, clock offset, interpolation |
+| `src/osc_clock_sync.h` | the clock sync with the phone: the answer to a ping, the offset of the clocks, the latency of the poses |
 | `src/osc_marker_link.h` | the marker link: message encoders, what to send when, the table settings and their saved text, placement, the roles kept in step with the phone |
 | `tests/` | standalone tests |
 

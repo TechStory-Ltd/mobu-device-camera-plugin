@@ -90,6 +90,8 @@ bool CDevice_OSCCamera_Hardware::Open()
 	mLinkTime = 0;
 	mLinkRolesTime = 0;
 	mOutdatedTime = 0;
+	mClocks.clear();
+	mCameraAddress = 0;
 	mReceived.clear();
 	mLastPoseTime = 0;
 
@@ -173,6 +175,51 @@ const OSCCamera::LensMessage* CDevice_OSCCamera_Hardware::GetActiveLens() const
 }
 
 /************************************************
+ *	The clock sync with the phone, device IO thread.
+ ************************************************/
+OSCCamera::ClockSync* CDevice_OSCCamera_Hardware::FindClock(const kULong pAddress)
+{
+	const auto lFound = mClocks.find(pAddress);
+	return (lFound != mClocks.end()) ? &lFound->second.sync : nullptr;
+}
+
+void CDevice_OSCCamera_Hardware::ForgetLatencies()
+{
+	for (auto& lClock : mClocks)
+	{
+		lClock.second.sync.ResetLatency();
+	}
+}
+
+void CDevice_OSCCamera_Hardware::AnswerPing(const OSCCamera::TimePingMessage& pPing, const int64_t pArrival, const kULong pAddress, const unsigned short pPort)
+{
+	const int32_t lLatency = OSCCamera::LatencyMicros(FindClock(pAddress), pArrival);
+
+	// back to the socket the ping came from: the phone uses one of its own for the clock sync, neither the stream's nor the link port
+	std::lock_guard<std::mutex> lLock(mSendMutex);
+	if (!mSocketOpen)
+	{
+		return;
+	}
+	std::vector<uint8_t> lPong = OSCCamera::EncodeTimePong(pPing.seq, pPing.t1, pArrival, NowNanoseconds(), lLatency);
+	int lWritten = 0;
+	mSendTCPIP.WriteDatagram(mSocket, lPong.data(), static_cast<int>(lPong.size()), &lWritten, pAddress, pPort);
+}
+
+void CDevice_OSCCamera_Hardware::AddAck(const OSCCamera::TimeAckMessage& pAck, const int64_t pArrival, const kULong pAddress)
+{
+	if (mClocks.find(pAddress) == mClocks.end() && mClocks.size() >= kMaxClockSyncs)
+	{
+		// the phone silent for the longest makes place
+		mClocks.erase(std::min_element(mClocks.begin(), mClocks.end(),
+			[](const auto& a, const auto& b) { return a.second.lastAck < b.second.lastAck; }));
+	}
+	PhoneClock& lClock = mClocks[pAddress];
+	lClock.lastAck = pArrival;
+	lClock.sync.AddAck(pAck.t1, pAck.t2, pAck.t3, pAck.t4, pArrival);
+}
+
+/************************************************
  *	Read all the pending datagrams.
  ************************************************/
 int CDevice_OSCCamera_Hardware::FetchData()
@@ -204,6 +251,9 @@ int CDevice_OSCCamera_Hardware::FetchData()
 			break; // nothing left to read
 		}
 
+		// ReadDatagram gives the port as it is in the packet (network byte order), WriteDatagram takes it as a number
+		lSenderPort = static_cast<unsigned short>((lSenderPort >> 8) | (lSenderPort << 8));
+
 		lNow = NowNanoseconds();
 
 		OSCCamera::DecodedMessage message;
@@ -225,6 +275,10 @@ int CDevice_OSCCamera_Hardware::FetchData()
 					mOtherCameraTime = lNow;
 					break;
 				}
+				if (!mHasActiveCamera || mActiveCamera != lCamera)
+				{
+					ForgetLatencies();
+				}
 				mHasActiveCamera = true;
 				mActiveCamera = lCamera;
 			}
@@ -235,6 +289,7 @@ int CDevice_OSCCamera_Hardware::FetchData()
 					mTimeline.Reset();
 					mPlayback.Reset();		// the samples of another phone are no use on this timeline
 						mFilter.Reset();
+					ForgetLatencies();
 				}
 				mHasActiveCamera = true;
 				mActiveCamera = lCamera;
@@ -276,6 +331,12 @@ int CDevice_OSCCamera_Hardware::FetchData()
 				lPhonePort = lSenderPort;
 			}
 
+			mCameraAddress = lSender;
+			if (OSCCamera::ClockSync* lClock = FindClock(lSender))
+			{
+				lClock->AddPose(message.pose.captureNanos, lNow);
+			}
+
 			mLastPoseTime = lNow;
 			++mRateWindowCount;
 
@@ -314,9 +375,10 @@ int CDevice_OSCCamera_Hardware::FetchData()
 					static_cast<long long>(lPose.captureNanos), (lInfo.result == OSCCamera::Timeline::AddResult::Repeat) ? " (repeat)" : "");
 					if (lPose.hasReference)
 					{
-						FBTrace("OSC Camera:   ref session %d seq %d mode %s generation %d follow %s key '%s' local %.3f %.3f %.3f pan %.2f tilt %.2f roll %.2f\n",
+						FBTrace("OSC Camera:   ref session %d seq %d mode %s generation %d follow %s%s key '%s' local %.3f %.3f %.3f pan %.2f tilt %.2f roll %.2f\n",
 							lPose.sessionId, lPose.sequence, (lPose.mode == OSCCamera::kModeRefLocal) ? "local" : "world", lPose.generation,
-							(lPose.follow == OSCCamera::kFollowHeading) ? "heading" : "position", lPose.key,
+							(lPose.follow & OSCCamera::kFollowHeading) ? "heading" : "position",
+							(lPose.follow & OSCCamera::kFollowOwnHeight) ? ", own height" : "", lPose.key,
 							lPose.local[0], lPose.local[1], lPose.local[2], lPose.local[3], lPose.local[4], lPose.local[5]);
 					}
 			}
@@ -419,6 +481,14 @@ int CDevice_OSCCamera_Hardware::FetchData()
 			break;
 		}
 
+		case OSCCamera::EMessageType::TimePing:
+			AnswerPing(message.timePing, lNow, lSender, lSenderPort);
+			break;
+
+		case OSCCamera::EMessageType::TimeAck:
+			AddAck(message.timeAck, lNow, lSender);
+			break;
+
 		case OSCCamera::EMessageType::OutdatedLayout:
 			mOutdatedTime = lNow;
 			break;
@@ -501,6 +571,13 @@ int CDevice_OSCCamera_Hardware::FetchData()
 		}
 		mStatus.jitterMs = mTimeline.JitterMilliseconds();
 		mStatus.jitterSpreadMs = mTimeline.JitterSpreadMilliseconds();
+
+		const OSCCamera::ClockSync* lClock = FindClock(mCameraAddress);
+		int64_t lLatency = 0;
+		mStatus.clockSynced = (lClock != nullptr) && lClock->IsSynced();
+		mStatus.clockUncertaintyMs = mStatus.clockSynced ? static_cast<double>(lClock->GetUncertainty()) * 1e-6 : 0.0;
+		mStatus.hasLatency = mStatus.clockSynced && lClock->GetLatency(lNow, lLatency);
+		mStatus.latencyMs = static_cast<double>(lLatency) * 1e-6;
 	}
 
 	return static_cast<int>(mReceived.size());

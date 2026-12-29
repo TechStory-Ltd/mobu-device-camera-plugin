@@ -50,6 +50,7 @@ set(PLUGIN_SOURCES
 	src/osc_camera_decoder.h
 	src/osc_camera_math.h
 	src/osc_camera_timeline.h
+	src/osc_clock_sync.h
 	src/osc_marker_link.h
 )
 
@@ -84,7 +85,7 @@ endif()
 # --- standalone tests ---------------------------------------------------------------------------
 # The OSC decoder and the camera math are header-only and SDK free, so they are tested without MotionBuilder.
 # Not part of the default build:
-#   cmake --build build --target device_oscCamera_decoder_test device_oscCamera_math_test device_oscCamera_timeline_test device_oscCamera_marker_test device_oscCamera_reference_test
+#   cmake --build build --target device_oscCamera_decoder_test device_oscCamera_math_test device_oscCamera_timeline_test device_oscCamera_marker_test device_oscCamera_reference_test device_oscCamera_clock_test
 
 add_executable(device_oscCamera_decoder_test EXCLUDE_FROM_ALL tests/osc_camera_decoder_test.cpp)
 target_include_directories(device_oscCamera_decoder_test PRIVATE src)
@@ -101,3 +102,6 @@ target_include_directories(device_oscCamera_marker_test PRIVATE src)
 
 add_executable(device_oscCamera_reference_test EXCLUDE_FROM_ALL tests/osc_camera_reference_test.cpp)
 target_include_directories(device_oscCamera_reference_test PRIVATE src)
+
+add_executable(device_oscCamera_clock_test EXCLUDE_FROM_ALL tests/osc_clock_sync_test.cpp)
+target_include_directories(device_oscCamera_clock_test PRIVATE src)

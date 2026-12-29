@@ -27,7 +27,7 @@ static bool Near(double a, double b, double eps = 1e-6) { return std::fabs(a - b
 
 static void TestGoldenBytes()
 {
-	// the golden bytes of the protocol (section 10.7), the ones the app and the Blender add-on check too
+	// the golden bytes of the protocol, the ones the app and the Blender add-on check too
 	const Bytes def = {
 		0x2f, 0x6c, 0x69, 0x76, 0x65, 0x74, 0x72, 0x61, 0x63, 0x6b, 0x65, 0x72, 0x2f, 0x6d, 0x61, 0x72,
 		0x6b, 0x65, 0x72, 0x2f, 0x64, 0x65, 0x66, 0x00, 0x2c, 0x73, 0x73, 0x69, 0x69, 0x66, 0x66, 0x66,
@@ -257,6 +257,10 @@ static void TestSender()
 	CHECK(CountAddress(out, M::kAddressDef) == 2 && CountAddress(out, M::kAddressList) == 1 && CountAddress(out, M::kAddressMarkers) == 1);
 	CHECK(sender.Seq() == 1);
 
+	// and what this receiver can do, with the definitions: the same bytes as the Blender add-on's
+	const std::string caps("/livetracker/marker/caps\0\0\0\0,i\0\0\0\0\0\1", 36);
+	CHECK(M::EncodeCaps() == M::Datagram(caps.begin(), caps.end()) && CountAddress(out, M::kAddressCaps) == 1);
+
 	// nothing moved, nothing changed: nothing is sent until the heartbeat
 	out.clear();
 	now += 100 * ms;
@@ -334,7 +338,7 @@ static void TestStatusText()
 	CHECK(M::LinkStatusText(true, 2, 3, 10.0) == "Phone linked, 3 markers");
 }
 
-// --- the roles (section 10.10), the same cases as the Blender add-on's test_rolesync.py
+// --- the roles, the same cases as the Blender add-on's test_rolesync.py
 
 static const int kFocusBit = 1, kAimBit = 2, kRefBit = 4, kFollowBit = 8, kLookBit = 16;
 

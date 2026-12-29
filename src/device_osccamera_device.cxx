@@ -59,6 +59,7 @@ bool CDevice_OSCCamera::FBCreate()
 	FBPropertyPublish(this, CameraSource, "Camera Source", nullptr, nullptr);
 
 	FBPropertyPublish(this, Jitter, "Jitter (ms)", nullptr, nullptr);
+	FBPropertyPublish(this, Latency, "Latency", nullptr, nullptr);
 	FBPropertyPublish(this, DelayInUse, "Delay In Use (ms)", nullptr, nullptr);
 	FBPropertyPublish(this, LostPackets, "Lost Packets", nullptr, nullptr);
 	FBPropertyPublish(this, SensorSize, "Sensor Size (mm)", nullptr, nullptr);
@@ -116,6 +117,7 @@ bool CDevice_OSCCamera::FBCreate()
 	CameraSource.ModifyPropertyFlag(kFBPropertyFlagReadOnly, true);
 
 	Jitter = 0.0;
+	Latency = "";
 	DelayInUse = 0.0;
 	LostPackets = 0;
 	SensorSize = FBVector2d(0.0, 0.0);
@@ -124,6 +126,7 @@ bool CDevice_OSCCamera::FBCreate()
 	StreamUnits = "";
 	LastCommand.ModifyPropertyFlag(kFBPropertyFlagReadOnly, true);
 	Jitter.ModifyPropertyFlag(kFBPropertyFlagReadOnly, true);
+	Latency.ModifyPropertyFlag(kFBPropertyFlagReadOnly, true);
 	DelayInUse.ModifyPropertyFlag(kFBPropertyFlagReadOnly, true);
 	LostPackets.ModifyPropertyFlag(kFBPropertyFlagReadOnly, true);
 	SensorSize.ModifyPropertyFlag(kFBPropertyFlagReadOnly, true);
@@ -544,6 +547,21 @@ void CDevice_OSCCamera::UpdateStatistics(const CDevice_OSCCamera_Hardware::Statu
 	{
 		DelayInUse = pStatus.delayMs;
 	}
+
+	// empty until the app has synced its clock with ours (an older app does not)
+	std::string lLatency;
+	if (pStatus.hasLatency)
+	{
+		char lText[48];
+		snprintf(lText, sizeof(lText), "%.0f ms (+/- %.0f)", pStatus.latencyMs, std::ceil(pStatus.clockUncertaintyMs));
+		lLatency = lText;
+	}
+	if (lLatency != mShownLatency)
+	{
+		mShownLatency = lLatency;
+		Latency = lLatency.c_str();
+	}
+
 	const int lLost = mHardware.GetLostPackets();
 	if (lLost != static_cast<int>(LostPackets))
 	{
@@ -1146,7 +1164,7 @@ namespace
 		}
 	}
 
-	//! A model of the scene as the phone gets it: in the frame of the Reference model, in wire units (OSC_PROTOCOL.md section 10.3).
+	//! A model of the scene as the phone gets it: in the frame of the Reference model, in wire units.
 	//! \param pEvaluateInfo	the evaluation to read the transform of, nullptr - the one of the scene
 	OSCCamera::Marker::Position PlaceModel(FBModel* pModel, const FBMatrix& pReferenceInverse, const OSCCamera::Marker::Settings& pSettings,
 		const OSCCamera::ConvertSettings& pConvert, FBEvaluateInfo* pEvaluateInfo)
@@ -1369,7 +1387,8 @@ void CDevice_OSCCamera::ShowCameraSource(const CDevice_OSCCamera_Hardware::Statu
 		case Kind::RefLocal:
 		{
 			const std::string lKey = pStatus.poseKey;
-			const std::string lFollow = (pStatus.poseFollow == OSCCamera::kFollowHeading) ? "position + heading" : "position";
+			const std::string lFollow = std::string((pStatus.poseFollow & OSCCamera::kFollowHeading) ? "position + heading" : "position")
+				+ ((pStatus.poseFollow & OSCCamera::kFollowOwnHeight) ? ", height by the phone" : "");
 			switch (mReferenceUse)
 			{
 				case kReferenceComposed:
@@ -1546,7 +1565,7 @@ void CDevice_OSCCamera::ApplyPhoneRoles(const OSCCamera::Marker::Roles& pRoles, 
 
 	std::vector<M::Settings> lRows = GetMarkerSettings();
 
-	// the key each row is sent with: a marker may hold two or three roles, every slot is written as it is (section 10.10, step 6)
+	// the key each row is sent with: a marker may hold two or three roles, every slot is written as it is
 	std::vector<std::string> lKeys(lRows.size());
 	for (size_t k = 0; k < pStates.size() && k < pRows.size(); ++k)
 	{

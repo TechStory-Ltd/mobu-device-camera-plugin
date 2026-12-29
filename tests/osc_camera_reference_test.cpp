@@ -2,7 +2,7 @@
 *	Copyright (c) 2026 TechStory Ltd
 *	MIT License, see the LICENSE file in the repository root
 *
-*	Standalone test for the camera relative to its Ref marker (OSC_PROTOCOL.md section 2.8): ComposeReference of osc_camera_math.h and the
+*	Standalone test for the camera relative to its Ref marker: ComposeReference of osc_camera_math.h and the
 *	blending rules and the stream filter of osc_camera_timeline.h (no MotionBuilder SDK needed).
 *	The expected numbers are the ones of the app's shared fixtures (app/src/test/resources/ref_local/transform_fixtures.json, "compose").
 *	Build target: device_oscCamera_reference_test (excluded from the default build), the exit code is the number of failed checks.
@@ -163,6 +163,17 @@ static void TestComposeFollow()
 	// the same camera with the heading: the offset turns to the Ref's heading, the vertical stays
 	const BlendedPose heading = ComposeReference(ToBlended(LocalPose(1, 1, 2, 3, 15, -10, 5, "Cart", 1, kFollowHeading)), frame);
 	CHECK(Near(heading.wire[0], 10.0 - 2.0) && Near(heading.wire[1], 20.0 + 1.0) && Near(heading.wire[2], 33.0));
+
+	// a height of the phone's own: the Ref's is left out, whatever it is, the rest is as before
+	for (const double height : { 30.0, 31.8 })
+	{
+		frame.position[2] = height;
+		const BlendedPose level = ComposeReference(ToBlended(LocalPose(1, 1, 2, 3, 15, -10, 5, "Cart", 1, kFollowOwnHeight)), frame);
+		CHECK(Near(level.wire[0], 11.0) && Near(level.wire[1], 22.0) && Near(level.wire[2], 3.0));
+		const BlendedPose turned = ComposeReference(ToBlended(LocalPose(1, 1, 2, 3, 15, -10, 5, "Cart", 1, kFollowAll)), frame);
+		CHECK(Near(turned.wire[0], 8.0) && Near(turned.wire[1], 21.0) && Near(turned.wire[2], 3.0));
+		CHECK(Near(turned.rotation.w, heading.rotation.w) && Near(turned.rotation.y, heading.rotation.y));
+	}
 
 	// the world pose is where the camera is without a Ref
 	const BlendedPose world = ToBlended(WorldPose(1, 5.0f));

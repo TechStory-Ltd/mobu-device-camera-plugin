@@ -4,7 +4,7 @@
 *	Copyright (c) 2026 TechStory Ltd
 *	MIT License, see the LICENSE file in the repository root
 *
-* The poses on the timeline of the phone instead of the order and the time they arrive in (OSC_PROTOCOL.md section 5.1).
+* The poses on the timeline of the phone instead of the order and the time they arrive in.
 * Header-only, no SDK dependency, so it can be unit tested standalone.
 *
 *  - the poses are kept sorted by their capture time, so a late packet is still used and a repeat of the same sensor sample
@@ -287,7 +287,7 @@ namespace OSCCamera
 				return lInfo;
 			}
 
-			// a local pose is blended only with one relative to the same Ref (section 2.8): across a change of the Ref, of its follow or of
+			// a local pose is blended only with one relative to the same Ref: across a change of the Ref, of its follow or of
 			// the mode the camera stays at the earlier sample until the later one is due
 			if (!CanBlend(mPoses[lIndex - 1], mPoses[lIndex]))
 			{
@@ -365,7 +365,7 @@ namespace OSCCamera
 		bool					mHasUnstamped{ false };
 	};
 
-	/// Which datagrams of /livetracker/pose/ref are used (OSC_PROTOCOL.md section 2.8): one stream session at a time, and in it only the
+	/// Which datagrams of /livetracker/pose/ref are used: one stream session at a time, and in it only the
 	/// datagrams newer than the last one by the output sequence (int32 wrap-aware). The phone repeats a sensor sample in several datagrams;
 	/// those are told apart by the timeline, not here. A /livetracker/pose has no session and is always accepted.
 	class StreamFilter

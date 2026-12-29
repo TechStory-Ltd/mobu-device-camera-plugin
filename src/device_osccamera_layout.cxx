@@ -274,7 +274,7 @@ void CDevice_OSCCamera_Layout::UICreateLayout1()
 	int lW		= 90;
 	int lH		= 18;
 	int lHlr	= 132;		// 5 rows
-	int lHsr	= 154;		// 6 rows
+	int lHsr	= 176;		// 7 rows
 	int lWlr	= 360;
 	int lWrow	= 320;		// the property rows
 
@@ -317,7 +317,8 @@ void CDevice_OSCCamera_Layout::UICreateLayout1()
 
 	AddPropertyRow( mLayoutCommunication, "EditPhoneAddress",	"LayoutRegionStream",	mEditPhoneAddress,	&mDevice->PhoneAddress,	lWrow, lSlbx, kFBAttachTop, lSlby );
 	AddPropertyRow( mLayoutCommunication, "EditJitter",			"EditPhoneAddress",		mEditJitter,		&mDevice->Jitter,		lWrow );
-	AddPropertyRow( mLayoutCommunication, "EditDelayInUse",		"EditJitter",			mEditDelayInUse,	&mDevice->DelayInUse,	lWrow );
+	AddPropertyRow( mLayoutCommunication, "EditLatency",		"EditJitter",			mEditLatency,		&mDevice->Latency,		lWrow );
+	AddPropertyRow( mLayoutCommunication, "EditDelayInUse",		"EditLatency",			mEditDelayInUse,	&mDevice->DelayInUse,	lWrow );
 	AddPropertyRow( mLayoutCommunication, "EditLostPackets",	"EditDelayInUse",		mEditLostPackets,	&mDevice->LostPackets,	lWrow );
 	AddPropertyRow( mLayoutCommunication, "EditSensorSize",		"EditLostPackets",		mEditSensorSize,	&mDevice->SensorSize,	lWrow );
 	AddPropertyRow( mLayoutCommunication, "EditStreamUnits",	"EditSensorSize",		mEditStreamUnits,	&mDevice->StreamUnits,	lWrow );
